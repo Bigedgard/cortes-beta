@@ -5,7 +5,7 @@
 <style>html,body{margin:0;height:100%;font:15px/1.4 system-ui,sans-serif}body{display:flex;flex-direction:column}
 header{padding:8px 12px}header b{color:#b3261e}#map{height:35%}#log{flex:1;overflow:auto;padding:8px 12px}#log div{background:#eef2f4;border-radius:8px;padding:8px 10px;margin:6px 0;white-space:pre-line}#log .yo{background:#d6ebff;margin-left:20%}#log img{display:block;width:100%;max-width:480px;margin-top:6px}form{display:flex;gap:6px;padding:8px}input{flex:1;font:inherit;padding:8px;min-width:0}button{font:inherit;padding:8px 14px}</style></head>
 <body><header><b>Tuberías y válvulas ficticias. No usar en terreno.</b><br>
-Acerca el mapa a tu sector y pulsa <button id="load">Cargar calles</button> <span id="note"></span></header>
+Acerca el mapa a tu sector y pulsa <button id="load">Cargar calles</button> <label><input type="checkbox" id="ver" checked style="flex:none"> Ver red</label> <span id="note"></span></header>
 <div id="map"></div><div id="log" aria-live="polite"><div>Acerca el mapa a tu sector y escribe, por ejemplo: “Fuga en [calle] con [otra calle]”.</div></div>
 <form id="f"><input id="t" aria-label="Mensaje" placeholder="Fuga en calle… con…"><button>Enviar</button></form>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -42,10 +42,10 @@ const spot=(c,e)=>{const p=c.p,a=e?p[p.length-1]:p[0],b=e?p[p.length-2]:p[1];ret
 function draw(){layer.clearLayers();let res=null,dry=new Set();
  if(fault){res=isolate(fault);const base=reach(new Set(),new Set()),wet=res.feeds?new Set():reach(new Set(res.close.keys()),res.iso);
   base.forEach(c=>{if(!wet.has(c))dry.add(c)});res.iso.forEach(c=>dry.add(c))}
- C.forEach(c=>{L.polyline(c.p,{color:c===fault?'#d62f20':dry.has(c)?'#f0a500':'#0a6fc2',weight:6}).addTo(layer);
-  L.polyline(c.p,{opacity:0,weight:22}).on('click',()=>{fault=c;answer()}).addTo(layer)});
+ C.forEach(c=>{L.polyline(c.p,{color:c===fault?'#d62f20':dry.has(c)?'#f0a500':'#0a6fc2',weight:c===fault||dry.has(c)?5:3,opacity:c===fault||dry.has(c)?.7:.4}).bindTooltip(c.name,{sticky:true}).addTo(layer);
+  L.polyline(c.p,{opacity:0,weight:22}).bindTooltip(c.name,{sticky:true}).on('click',()=>{fault=c;answer()}).addTo(layer)});
  C.forEach(c=>[0,1].forEach(e=>{if(!c.v[e])return;const k=key(c,e);
-  L.circleMarker(spot(c,e),{radius:6,weight:2,color:'#222',fillOpacity:1,fillColor:bad.has(k)?'#777':res&&res.close.has(k)?'#d62f20':'#fff'})
+  L.circleMarker(spot(c,e),{radius:4,weight:1.5,color:'#222',fillOpacity:1,fillColor:bad.has(k)?'#777':res&&res.close.has(k)?'#d62f20':'#fff'})
   .on('click',()=>{bad.has(k)?bad.delete(k):bad.add(k);draw()}).addTo(layer)}));
  L.circleMarker(tank.p,{radius:12,color:'#fff',fillOpacity:1,fillColor:'#0a6fc2'}).bindTooltip('Estanque ficticio').addTo(layer);
  last=res}
@@ -66,6 +66,7 @@ function answer(){draw();const list=[...last.close.values()];
  map.fitBounds(L.latLngBounds(fault.p),{maxZoom:17});
  say('Fuga en '+fault.name+' (entre '+cross(fault,0)+' y '+cross(fault,1)+').\nCerrar:\n'+list.map(([c,e],i)=>(i+1)+'. '+c.name+', junto a '+cross(c,e)).join('\n')+'\nConfirmar en terreno y con quien autoriza el corte.','',photo(list))}
 const norm=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(calle|avenida|av|pasaje|pje)\b\.?/g,'').replace(/\s+/g,' ').trim();
+ver.onchange=()=>ver.checked?layer.addTo(map):layer.remove();
 let pending=null;
 f.onsubmit=async ev=>{ev.preventDefault();const msg=t.value.trim();if(!msg)return;t.value='';say(msg,'yo');
  if(!C.length){await load.onclick();if(!C.length)return say('No pude cargar las calles. Acerca el mapa a tu sector e inténtalo otra vez.')}
