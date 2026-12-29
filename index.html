@@ -14,7 +14,7 @@ button{font:inherit;font-weight:700;border:0;border-radius:22px;padding:9px 18px
 #log{flex:1;overflow:auto;padding:8px 12px}
 #log div{background:#fff;border-left:6px solid var(--az);border-radius:14px;padding:10px 12px;margin:8px 0;white-space:pre-line;box-shadow:0 2px 8px #0b254522;max-width:540px}
 #log .yo{background:linear-gradient(120deg,var(--az),#0091ff);color:#fff;border:0;margin-left:auto;max-width:80%}
-#log img{display:block;width:100%;margin-top:8px;border:2px solid var(--ci);border-radius:10px}
+#log canvas{display:block;width:100%;margin-top:8px;border:2px solid var(--ci);border-radius:10px}
 form{display:flex;gap:8px;padding:10px;background:#fff;box-shadow:0 -3px 10px #0b254522}
 #t{flex:1;font:inherit;min-width:0;padding:10px 14px;border:2px solid var(--ci);border-radius:22px}
 .flujo{stroke-dasharray:2 12;animation:fl .8s linear infinite}@keyframes fl{to{stroke-dashoffset:-14}}
@@ -72,7 +72,7 @@ function draw(){layer.clearLayers();let res=null,dry=new Set();
  tanks.forEach(p=>L.circleMarker(p,{radius:13,weight:3,color:'#fff',fillOpacity:1,fillColor:'#00c2ff',interactive:false}).bindTooltip('Estanque',{permanent:true}).addTo(layer));
  last=res}
 function say(text,cls,img){const d=document.createElement('div');d.className=cls||'';d.textContent=text;
- if(img){const i=new Image();i.src=img;i.alt='Sector con la fuga y válvulas a cerrar';d.appendChild(i)}log.appendChild(d);log.scrollTop=log.scrollHeight}
+ if(img){img.setAttribute('aria-label','Sector con la fuga, sentido del agua y válvulas cerradas');d.appendChild(img)}log.appendChild(d);log.scrollTop=log.scrollHeight}
 const cross=(c,e)=>[...new Set(at[c.n[e]].map(x=>x[0].name).filter(n=>n!==c.name))].join(' / ')||'final de calle';
 async function photo(list){const pts=[...fault.p,...list.map(([c,e])=>spot(c,e))],
  W=(p,z)=>{const n=256*2**z,y=Math.sin(p[0]*Math.PI/180);return[(p[1]+180)/360*n,(.5-Math.log((1+y)/(1-y))/(4*Math.PI))*n]},
@@ -84,12 +84,21 @@ async function photo(list){const pts=[...fault.p,...list.map(([c,e])=>spot(c,e))
   jobs.push(new Promise(done=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>{g.drawImage(i,x*256-ox,y*256-oy);done(true)};i.onerror=()=>done(false);i.src=`https://tile.openstreetmap.org/${z}/${x}/${y}.png`}));
  const fondo=(await Promise.all(jobs)).every(Boolean);
  const line=(q,color,w,al)=>{g.globalAlpha=al;g.strokeStyle=color;g.lineWidth=w;g.beginPath();q.forEach((p,i)=>g[i?'lineTo':'moveTo'](...P(p)));g.stroke();g.globalAlpha=1};
- const cut=trim(fault,last.close);g.lineCap='round';C.forEach(c=>line(c.p,'#0066ff',4,.45));g.lineCap='butt';line(cut,'#ff1744',8,.75);
- g.font='bold 14px system-ui';list.forEach(([c,e],i)=>{const[x,y]=P(spot(c,e));g.fillStyle='#ff1744';g.beginPath();g.arc(x,y,11,0,7);g.fill();g.fillStyle='#fff';g.fillText(i+1,x-4,y+5)});
- g.fillStyle='#fff';g.fillRect(0,0,600,24);g.fillRect(420,382,180,18);g.fillStyle='#b3261e';g.fillText('RED FICTICIA - no usar en terreno',10,17);
- g.fillStyle='#333';g.font='11px system-ui';g.fillText('© OpenStreetMap contributors',425,395);
- if(!fondo){g.fillText('No cargó el mapa de fondo',10,395)}
- return v.toDataURL()}
+ const flow=last.feeds?new Set():reach(new Set(last.close.keys()),last.iso),agua=[];
+ flow.forEach(c=>agua.push(D[c.n[0]]<=D[c.n[1]]?c.p:c.p.slice().reverse()));
+ last.iso.forEach(c=>[0,1].forEach(e=>{if(last.close.has(key(c,e))&&c.n[e] in D)agua.push([e?c.p[c.p.length-1]:c.p[0],spot(c,e)])}));
+ g.lineCap='butt';last.iso.forEach(c=>line(trim(c,last.close),c===fault?'#ff1744':'#ff8c00',8,.75));
+ agua.forEach(q=>{line(q,'#0066ff',6,.7);const i=(q.length-1)>>1,A=P(q[i]),B=P(q[i+1]),x=(A[0]+B[0])/2,y=(A[1]+B[1])/2;
+  if(Math.hypot(B[0]-A[0],B[1]-A[1])<14)return;g.save();g.translate(x,y);g.rotate(Math.atan2(B[1]-A[1],B[0]-A[0]));g.fillStyle='#003c99';g.beginPath();g.moveTo(9,0);g.lineTo(-6,-7);g.lineTo(-6,7);g.fill();g.restore()});
+ g.font='bold 14px system-ui';list.forEach(([c,e],i)=>{const[x,y]=P(spot(c,e));g.fillStyle='#ff1744';g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(x,y,12,0,7);g.fill();g.stroke();g.fillStyle='#fff';g.fillText(i+1,x-4,y+5)});
+ tanks.forEach(p=>{const[x,y]=P(p);g.fillStyle='#00c2ff';g.beginPath();g.arc(x,y,13,0,7);g.fill();g.fillStyle='#003c99';g.fillText('E',x-5,y+5)});
+ g.fillStyle='#fff';g.fillRect(0,0,600,24);g.fillRect(0,378,600,22);g.fillStyle='#b3261e';g.fillText('RED FICTICIA - no usar en terreno',10,17);
+ g.fillStyle='#333';g.font='11px system-ui';g.fillText('Azul: con agua · Rojo/naranjo: sin agua · Número: válvula cerrada · E: estanque',8,392);g.fillText('© OpenStreetMap',505,16);
+ if(!fondo)g.fillText('No cargó el mapa de fondo',8,370);
+ const base=document.createElement('canvas');base.width=600;base.height=400;base.getContext('2d').drawImage(v,0,0);
+ let t0=0;const id=setInterval(()=>{if(v.isConnected===false)return clearInterval(id);g.drawImage(base,0,0);
+  g.save();g.beginPath();g.rect(0,24,600,354);g.clip();g.setLineDash([3,13]);g.lineDashOffset=-(t0+=2);g.lineCap='round';agua.forEach(q=>line(q,'#fff',4,1));g.restore()},80);
+ return v}
 async function answer(){if(!fault)return draw();if(fault!==prev){pass.clear();prev=fault}draw();const list=[...last.close.values()];
  if(last.feeds)return say('El corte llegaría hasta un estanque. No cortar; derivar a la persona a cargo.');
  map.fitBounds(L.latLngBounds(fault.p),{maxZoom:17});
