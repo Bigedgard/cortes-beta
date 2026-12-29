@@ -17,16 +17,17 @@ button{font:inherit;font-weight:700;border:0;border-radius:22px;padding:9px 18px
 #log img{display:block;width:100%;margin-top:8px;border:2px solid var(--ci);border-radius:10px}
 form{display:flex;gap:8px;padding:10px;background:#fff;box-shadow:0 -3px 10px #0b254522}
 #t{flex:1;font:inherit;min-width:0;padding:10px 14px;border:2px solid var(--ci);border-radius:22px}
+.flujo{stroke-dasharray:2 12;animation:fl .8s linear infinite}@keyframes fl{to{stroke-dashoffset:-14}}
 </style></head>
 <body><header><b>Tuberías y válvulas ficticias. No usar en terreno.</b><br>
-Acerca el mapa a tu sector y pulsa <button id="load">Cargar calles</button> <label><input type="checkbox" id="ver" checked style="flex:none"> Ver red</label> <span id="note"></span></header>
+Acerca el mapa a tu sector y pulsa <button id="load">Cargar calles</button> <button id="est">Estanque</button> <button id="con">Conexión oculta</button> <label><input type="checkbox" id="ver" checked style="flex:none"> Ver red</label> <span id="note"></span></header>
 <div id="map"></div><div id="log" aria-live="polite"><div>Acerca el mapa a tu sector y escribe, por ejemplo: “Fuga en [calle] con [otra calle]”.</div></div>
 <form id="f"><input id="t" aria-label="Mensaje" placeholder="Fuga en calle… con…"><button>Enviar</button></form>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const map=L.map('map').setView([-36.842,-73.108],16);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
-const layer=L.layerGroup().addTo(map);let last,C=[],at={},tank,fault=null,bad=new Set();
+const layer=L.layerGroup().addTo(map);let last,C=[],at={},fault=null,tanks=new Map(),D={},Z={},pass=new Set(),prev=null,mode=null,first=null,bad=new Set();
 load.onclick=async()=>{
  if(map.getZoom()<16){note.textContent='Acerca más el mapa antes de cargar.';return}
  note.textContent='Cargando calles…';
@@ -40,15 +41,17 @@ load.onclick=async()=>{
   const id=C.length,c={id,name:w.tags.name||'Calle sin nombre',n:[w.nodes[s],w.nodes[i]],p:w.geometry.slice(s,i+1).map(g=>[g.lat,g.lon])};
   c.v=c.n.map((_,e)=>(w.id+i+e)%5>0);C.push(c);c.n.forEach((n,e)=>(at[n]=at[n]||[]).push([c,e]));s=i}});
  if(!C.length){note.textContent='No hay calles en esta zona. Mueve el mapa y vuelve a cargar.';return}
- const top=C.reduce((a,c)=>c.p[0][0]>a.p[0][0]?c:a);tank={n:top.n[0],p:top.p[0]};
+ const top=C.reduce((a,c)=>c.p[0][0]>a.p[0][0]?c:a);tanks=new Map([[top.n[0],top.p[0]]]);prev=null;pass.clear();zones();
  note.textContent='Calles cargadas.';draw()};
-const key=(c,e)=>c.id+'-'+e,ok=(c,e)=>c.v[e]&&!bad.has(key(c,e));
-function reach(closed,skip){const seen=new Set([tank.n]),q=[tank.n],wet=new Set();
- while(q.length){const n=q.pop();for(const[c,e]of at[n]){if(skip.has(c)||closed.has(key(c,e)))continue;
-  if(closed.has(key(c,1-e)))continue;wet.add(c);const m=c.n[1-e];if(!seen.has(m)){seen.add(m);q.push(m)}}}return wet}
+const key=(c,e)=>c.id+'-'+e,ok=(c,e)=>c.v[e]&&!bad.has(key(c,e))&&!pass.has(key(c,e));
+function reach(closed,skip){D={};const q=[...tanks.keys()],wet=new Set();q.forEach(n=>D[n]=0);
+ for(let i=0;i<q.length;i++){const n=q[i];for(const[c,e]of at[n]){if(skip.has(c)||closed.has(key(c,e))||closed.has(key(c,1-e)))continue;
+  wet.add(c);const m=c.n[1-e];if(!(m in D)){D[m]=D[n]+1;q.push(m)}}}return wet}
+function zones(){Z={};let k=0;C.forEach(c=>{if(Z[c.id])return;k++;const q=[c];Z[c.id]='C-'+k;
+ while(q.length){const x=q.pop();[0,1].forEach(e=>{if(x.v[e])return;for(const[y,j]of at[x.n[e]])if(!y.v[j]&&!Z[y.id]){Z[y.id]='C-'+k;q.push(y)}})}})}
 function isolate(f){const iso=new Set([f]),close=new Map(),q=[],done=new Set();let feeds=false;
  [0,1].forEach(e=>ok(f,e)?close.set(key(f,e),[f,e]):q.push(f.n[e]));
- while(q.length){const n=q.pop();if(done.has(n))continue;done.add(n);if(n===tank.n)feeds=true;
+ while(q.length){const n=q.pop();if(done.has(n))continue;done.add(n);if(tanks.has(n))feeds=true;
   for(const[c,e]of at[n]){if(ok(c,e)){close.set(key(c,e),[c,e]);continue}
    iso.add(c);if(ok(c,1-e))close.set(key(c,1-e),[c,1-e]);else q.push(c.n[1-e])}}
  return{iso,close,feeds}}
@@ -56,15 +59,17 @@ const spot=(c,e)=>{const p=c.p,a=e?p[p.length-1]:p[0],b=e?p[p.length-2]:p[1];ret
 const trim=(c,close)=>{const q=c.p.slice();[0,1].forEach(e=>{if(close.has(key(c,e)))q[e?q.length-1:0]=spot(c,e)});return q};
 function draw(){layer.clearLayers();let res=null,dry=new Set();
  if(fault){res=isolate(fault);const base=reach(new Set(),new Set()),wet=res.feeds?new Set():reach(new Set(res.close.keys()),res.iso);
-  base.forEach(c=>{if(!wet.has(c))dry.add(c)});res.iso.forEach(c=>dry.add(c))}
+  base.forEach(c=>{if(!wet.has(c))dry.add(c)});if(res.feeds)D={};res.iso.forEach(c=>dry.add(c))}
  C.forEach(c=>{const iso=res&&res.iso.has(c),off=!iso&&dry.has(c);
   L.polyline(c.p,{color:off?'#ff8c00':'#0066ff',weight:off?5:3,opacity:off?.7:.4}).addTo(layer);
   if(iso)L.polyline(trim(c,res.close),{color:c===fault?'#ff1744':'#ff8c00',weight:5,opacity:.8,lineCap:'butt'}).addTo(layer);
-  L.polyline(c.p,{opacity:0,weight:22}).bindTooltip(c.name,{sticky:true}).on('click',()=>{fault=c;answer()}).addTo(layer)});
+  L.polyline(c.p,{opacity:0,weight:22}).bindTooltip(c.name+' · '+Z[c.id],{sticky:true}).on('click',()=>{if(mode)return;fault=c;answer()}).addTo(layer)});
  C.forEach(c=>[0,1].forEach(e=>{if(!c.v[e])return;const k=key(c,e);
   L.circleMarker(spot(c,e),{radius:4,weight:1.5,color:'#222',fillOpacity:1,fillColor:bad.has(k)?'#777':res&&res.close.has(k)?'#ff1744':'#fff'})
-  .on('click',()=>{bad.has(k)?bad.delete(k):bad.add(k);draw()}).addTo(layer)}));
- L.circleMarker(tank.p,{radius:12,color:'#fff',fillOpacity:1,fillColor:'#0066ff'}).bindTooltip('Estanque ficticio').addTo(layer);
+  .on('click',()=>{if(mode)return;bad.has(k)?bad.delete(k):bad.add(k);draw()}).addTo(layer)}));
+ const flow=fault?(res.feeds?new Set():reach(new Set(res.close.keys()),res.iso)):reach(new Set(),new Set());
+ flow.forEach(c=>L.polyline(D[c.n[0]]<=D[c.n[1]]?c.p:c.p.slice().reverse(),{color:'#fff',weight:3,className:'flujo',interactive:false}).addTo(layer));
+ tanks.forEach(p=>L.circleMarker(p,{radius:13,weight:3,color:'#fff',fillOpacity:1,fillColor:'#00c2ff',interactive:false}).bindTooltip('Estanque',{permanent:true}).addTo(layer));
  last=res}
 function say(text,cls,img){const d=document.createElement('div');d.className=cls||'';d.textContent=text;
  if(img){const i=new Image();i.src=img;i.alt='Sector con la fuga y válvulas a cerrar';d.appendChild(i)}log.appendChild(d);log.scrollTop=log.scrollHeight}
@@ -79,12 +84,21 @@ function photo(list){const k=Math.cos(fault.p[0][0]*Math.PI/180),pts=[...fault.p
  g.font='14px system-ui';const seen=new Set();C.forEach(c=>{const[x,y]=P(c.p[c.p.length>>1]);if(!seen.has(c.name)&&x>0&&x<480&&y>40&&y<390){seen.add(c.name);g.fillStyle='#333';g.fillText(c.name,x+4,y-6)}});
  list.forEach(([c,e],i)=>{const[x,y]=P(spot(c,e));g.fillStyle='#ff1744';g.beginPath();g.arc(x,y,11,0,7);g.fill();g.fillStyle='#fff';g.fillText(i+1,x-4,y+5)});
  g.fillStyle='#b3261e';g.fillText('RED FICTICIA - no usar en terreno',10,20);return v.toDataURL()}
-function answer(){draw();const list=[...last.close.values()];
- if(last.feeds)return say('No hay válvula operativa entre la fuga y el estanque. No cortar; derivar a la persona a cargo.');
+function answer(){if(!fault)return draw();if(fault!==prev){pass.clear();prev=fault}draw();const list=[...last.close.values()];
+ if(last.feeds)return say('El corte llegaría hasta un estanque. No cortar; derivar a la persona a cargo.');
  map.fitBounds(L.latLngBounds(fault.p),{maxZoom:17});
- say('Fuga en '+fault.name+' (entre '+cross(fault,0)+' y '+cross(fault,1)+').\nCerrar:\n'+list.map(([c,e],i)=>(i+1)+'. '+c.name+', junto a '+cross(c,e)).join('\n')+'\nConfirmar en terreno y con quien autoriza el corte.','',photo(list))}
+ say('Fuga en '+fault.name+' (entre '+cross(fault,0)+' y '+cross(fault,1)+').\nCerrar:\n'+list.map(([c,e],i)=>(i+1)+'. '+c.name+', junto a '+cross(c,e)).join('\n')+'\nCuarteles sin agua: '+[...new Set([...last.iso].map(c=>Z[c.id]))].join(', ')+'\nConfirmar en terreno y con quien autoriza el corte.','',photo(list));
+ const b=document.createElement('button');b.textContent='Sigue saliendo agua: ampliar corte';b.onclick=()=>{last.close.forEach(([c,e])=>at[c.n[e]].forEach(([x,j])=>pass.add(key(x,j))));b.remove();answer()};log.appendChild(b);log.scrollTop=log.scrollHeight}
 const norm=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(calle|avenida|av|pasaje|pje)\b\.?/g,'').replace(/\s+/g,' ').trim();
 ver.onchange=()=>ver.checked?layer.addTo(map):layer.remove();
+const tool=(m,msg)=>{if(!C.length)return note.textContent='Primero carga las calles.';mode=m;first=null;note.textContent=msg};
+est.onclick=()=>tool('est','Toca una esquina para poner o quitar un estanque.');
+con.onclick=()=>tool('con','Toca las dos esquinas que están conectadas.');
+map.on('click',ev=>{if(!mode)return;let best,bd=1e9,bp;C.forEach(c=>[0,1].forEach(e=>{const q=e?c.p[c.p.length-1]:c.p[0],d=Math.hypot(q[0]-ev.latlng.lat,(q[1]-ev.latlng.lng)*.8);if(d<bd){bd=d;best=c.n[e];bp=q}}));
+ if(mode==='est'){if(!tanks.has(best))tanks.set(best,bp);else if(tanks.size>1)tanks.delete(best)}
+ else{if(!first){first=[best,bp];note.textContent='Ahora toca la otra esquina.';return}
+  if(first[0]===best)return;const c={id:C.length,name:'Conexión no registrada',n:[first[0],best],p:[first[1],bp],v:[false,false]};C.push(c);c.n.forEach((n,e)=>at[n].push([c,e]));zones()}
+ mode=null;note.textContent='Listo.';setTimeout(answer)});
 let pending=null;
 f.onsubmit=async ev=>{ev.preventDefault();const msg=t.value.trim();if(!msg)return;t.value='';say(msg,'yo');
  if(!C.length){await load.onclick();if(!C.length)return say('No pude cargar las calles. Acerca el mapa a tu sector e inténtalo otra vez.')}
