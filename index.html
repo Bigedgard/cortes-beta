@@ -1,0 +1,54 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Corte de agua, versión beta</title>
+<meta name="claude:search" content="Prototipo con una red de agua ficticia. Se elige la tubería con fuga y muestra qué válvulas cerrar y qué tramos quedan sin agua. Plano por capas, pensado para el celular.">
+<style>
+:root{--bg:#eef3f4;--fg:#12303a;--card:#fff;--w:#0a6fc2;--s:#8a5a2b;--c:#d62f20;--d:#f0a500;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1d23;--fg:#e3eef0;--card:#172b33;--w:#4db2ff;--s:#c99663;--c:#ff6b5c;--d:#ffc03d;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1d23;--fg:#e3eef0;--card:#172b33;--w:#4db2ff;--s:#c99663;--c:#ff6b5c;--d:#ffc03d;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:14px}h1{font-size:1.35rem;margin:0 0 4px}
+select{width:100%;font:inherit;padding:10px;background:var(--card);color:var(--fg);border:2px solid var(--w);border-radius:6px}
+svg{width:100%;background:var(--card);margin:10px 0;border-radius:6px;touch-action:manipulation}
+text{fill:var(--fg);font-size:11px}label{margin-right:12px;white-space:nowrap}
+#r{background:var(--card);border-left:6px solid var(--c);padding:10px 14px;margin-top:10px}
+</style></head><body><main>
+<h1>¿Dónde está la fuga?</h1><p>Red ficticia. Elige el tramo o tócalo en el plano. Toca una válvula para marcarla como mala.</p>
+<select id="sel" aria-label="Tramo con fuga"></select>
+<svg id="m" viewBox="0 0 400 320" role="img" aria-label="Plano de la red"></svg>
+<label><input type="checkbox" data-l="ap" checked> Agua potable</label><label><input type="checkbox" data-l="as" checked> Aguas servidas</label><label><input type="checkbox" data-l="va" checked> Válvulas</label>
+<div id="r" aria-live="polite"></div>
+</main><script>
+const N={E:[25,70],a1:[70,70],a2:[180,70],a3:[290,70],a4:[375,70],b1:[70,220],b2:[180,220],b3:[290,220],c2:[180,295]};
+const S=[["E","a1","",""],["a1","a2","Los Aromos entre Pasaje 1 y 2","V1"],["a2","a3","Los Aromos entre Pasaje 2 y 3","V2"],["a3","a4","Los Aromos entre Pasaje 3 y 4","V3"],["a1","b1","Pasaje 1","V4"],["a2","b2","Pasaje 2","V5"],["a3","b3","Pasaje 3","V6"],["b1","b2","Los Boldos entre Pasaje 1 y 2","V7"],["b2","b3","Los Boldos entre Pasaje 2 y 3","V8"],["b2","c2","Pasaje 2 sur","V9"]];
+const G=[],V={},bad=new Set();
+S.forEach(([a,b,n,v],i)=>{if(!v)return G.push([a,b,i]);const p=N[a],q=N[b];N[v]=[p[0]+(q[0]-p[0])*.25,p[1]+(q[1]-p[1])*.25];V[v]=n;G.push([a,v,i],[v,b,i])});
+let f=-1;
+function walk(start,stop,skip){const seen=new Set(start),q=[...start],used=new Set();
+while(q.length){const x=q.pop();if(stop(x))continue;G.forEach((e,k)=>{if(skip(e)||(e[0]!==x&&e[1]!==x))return;used.add(k);const y=e[0]===x?e[1]:e[0];if(!seen.has(y)){seen.add(y);q.push(y)}})}return{seen,used}}
+const ok=x=>x in V&&!bad.has(x);
+function draw(){
+let close=[],dry=new Set(),tank=false;
+if(f>=0){const ends=G.filter(e=>e[2]===f).pop().slice(0,2);
+const iso=walk(ends,ok,()=>false);close=[...iso.seen].filter(ok).sort();tank=iso.seen.has("E");
+const wet=walk(["E"],x=>close.includes(x),e=>iso.used.has(G.indexOf(e)));
+G.forEach((e,k)=>{if(tank||iso.used.has(k)||!wet.used.has(k))dry.add(k)})}
+const on=l=>document.querySelector(`[data-l=${l}]`).checked,L=(a,b,x)=>`<line x1="${N[a][0]}" y1="${N[a][1]}" x2="${N[b][0]}" y2="${N[b][1]}" ${x}/>`;
+let h="";
+if(on("as"))S.slice(1).forEach(([a,b])=>h+=`<g transform="translate(9,9)">${L(a,b,'stroke="var(--s)" stroke-width="3" stroke-dasharray="6 4"')}</g>`);
+if(on("ap"))G.forEach((e,k)=>h+=L(e[0],e[1],`stroke="var(--${dry.has(k)?"d":"w"})" stroke-width="7"`));
+G.forEach(e=>{if(S[e[2]][2])h+=L(e[0],e[1],`stroke="transparent" stroke-width="22" data-s="${e[2]}"`)});
+if(f>=0){const p=N[S[f][0]],q=N[S[f][1]];h+=`<circle cx="${p[0]+(q[0]-p[0])*.6}" cy="${p[1]+(q[1]-p[1])*.6}" r="9" fill="var(--c)"/>`}
+if(on("va"))for(const v in V){const[x,y]=N[v];h+=`<g data-v="${v}"><circle cx="${x}" cy="${y}" r="14" fill="transparent"/><rect x="${x-7}" y="${y-7}" width="14" height="14" fill="${close.includes(v)?"var(--c)":"var(--card)"}" stroke="var(--fg)" stroke-width="2"/><text x="${x+8}" y="${y-9}">${v}${bad.has(v)?" mala":""}</text></g>`}
+h+=`<circle cx="25" cy="70" r="17" fill="var(--w)"/><text x="6" y="45">Estanque</text><text x="200" y="40">Calle Los Aromos</text><text x="200" y="250">Calle Los Boldos</text>`;
+["1","2","3","4"].forEach((n,i)=>h+=`<text x="${[55,160,270,350][i]}" y="20">Pje. ${n}</text>`);
+m.innerHTML=h;sel.value=f;
+const names=[...new Set([...dry].map(k=>S[G[k][2]][2]).filter(Boolean))];
+r.innerHTML=f<0?"Elige un tramo para ver qué válvulas cerrar.":
+(tank?"<b>No hay válvula operativa entre la fuga y el estanque.</b> Derivar a la persona a cargo.":`<b>Cerrar: ${close.join(", ")}</b>`)+`<p>Sin agua (en amarillo): ${names.join("; ")}.</p>Confirmar en terreno y con quien autoriza el corte.`}
+sel.innerHTML='<option value="-1">Selecciona la dirección</option>'+S.map((s,i)=>s[2]?`<option value="${i}">${s[2]}</option>`:"").join("");
+sel.onchange=()=>{f=+sel.value;draw()};
+m.onclick=e=>{const v=e.target.closest("[data-v]"),s=e.target.dataset.s;if(v){const k=v.dataset.v;bad.has(k)?bad.delete(k):bad.add(k)}else if(s)f=+s;draw()};
+document.querySelectorAll("[data-l]").forEach(c=>c.onchange=draw);
+draw();
+</script></body></html>
