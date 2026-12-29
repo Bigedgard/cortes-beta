@@ -74,20 +74,26 @@ function draw(){layer.clearLayers();let res=null,dry=new Set();
 function say(text,cls,img){const d=document.createElement('div');d.className=cls||'';d.textContent=text;
  if(img){const i=new Image();i.src=img;i.alt='Sector con la fuga y válvulas a cerrar';d.appendChild(i)}log.appendChild(d);log.scrollTop=log.scrollHeight}
 const cross=(c,e)=>[...new Set(at[c.n[e]].map(x=>x[0].name).filter(n=>n!==c.name))].join(' / ')||'final de calle';
-function photo(list){const k=Math.cos(fault.p[0][0]*Math.PI/180),pts=[...fault.p,...list.map(([c,e])=>spot(c,e))],
- xs=pts.map(p=>p[1]*k),ys=pts.map(p=>p[0]),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2,
- z=Math.min(500/Math.max(Math.max(...xs)-Math.min(...xs),.0012),300/Math.max(Math.max(...ys)-Math.min(...ys),.0008)),
- P=p=>[300+(p[1]*k-cx)*z,200-(p[0]-cy)*z],v=document.createElement('canvas');v.width=600;v.height=400;const g=v.getContext('2d');
- g.fillStyle='#fff';g.fillRect(0,0,600,400);g.lineCap='round';
- const line=(q,color,w)=>{g.strokeStyle=color;g.lineWidth=w;g.beginPath();q.forEach((p,i)=>g[i?'lineTo':'moveTo'](...P(p)));g.stroke()};
- C.forEach(c=>line(c.p,'#0066ff',5));g.lineCap='butt';line(trim(fault,last.close),'#ff1744',9);g.lineCap='round';
- g.font='14px system-ui';const seen=new Set();C.forEach(c=>{const[x,y]=P(c.p[c.p.length>>1]);if(!seen.has(c.name)&&x>0&&x<480&&y>40&&y<390){seen.add(c.name);g.fillStyle='#333';g.fillText(c.name,x+4,y-6)}});
- list.forEach(([c,e],i)=>{const[x,y]=P(spot(c,e));g.fillStyle='#ff1744';g.beginPath();g.arc(x,y,11,0,7);g.fill();g.fillStyle='#fff';g.fillText(i+1,x-4,y+5)});
- g.fillStyle='#b3261e';g.fillText('RED FICTICIA - no usar en terreno',10,20);return v.toDataURL()}
-function answer(){if(!fault)return draw();if(fault!==prev){pass.clear();prev=fault}draw();const list=[...last.close.values()];
+async function photo(list){const pts=[...fault.p,...list.map(([c,e])=>spot(c,e))],
+ W=(p,z)=>{const n=256*2**z,y=Math.sin(p[0]*Math.PI/180);return[(p[1]+180)/360*n,(.5-Math.log((1+y)/(1-y))/(4*Math.PI))*n]},
+ box=z=>{const q=pts.map(p=>W(p,z)),x=q.map(a=>a[0]),y=q.map(a=>a[1]);return[Math.min(...x),Math.max(...x),Math.min(...y),Math.max(...y)]};
+ let z=18;while(z>13&&(box(z)[1]-box(z)[0]>500||box(z)[3]-box(z)[2]>300))z--;
+ const m=box(z),ox=(m[0]+m[1])/2-300,oy=(m[2]+m[3])/2-200,P=p=>{const q=W(p,z);return[q[0]-ox,q[1]-oy]},
+ v=document.createElement('canvas');v.width=600;v.height=400;const g=v.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,600,400);
+ const jobs=[];for(let x=Math.floor(ox/256);x<=Math.floor((ox+600)/256);x++)for(let y=Math.floor(oy/256);y<=Math.floor((oy+400)/256);y++)
+  jobs.push(new Promise(done=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>{g.drawImage(i,x*256-ox,y*256-oy);done(true)};i.onerror=()=>done(false);i.src=`https://tile.openstreetmap.org/${z}/${x}/${y}.png`}));
+ const fondo=(await Promise.all(jobs)).every(Boolean);
+ const line=(q,color,w,al)=>{g.globalAlpha=al;g.strokeStyle=color;g.lineWidth=w;g.beginPath();q.forEach((p,i)=>g[i?'lineTo':'moveTo'](...P(p)));g.stroke();g.globalAlpha=1};
+ const cut=trim(fault,last.close);g.lineCap='round';C.forEach(c=>line(c.p,'#0066ff',4,.45));g.lineCap='butt';line(cut,'#ff1744',8,.75);
+ g.font='bold 14px system-ui';list.forEach(([c,e],i)=>{const[x,y]=P(spot(c,e));g.fillStyle='#ff1744';g.beginPath();g.arc(x,y,11,0,7);g.fill();g.fillStyle='#fff';g.fillText(i+1,x-4,y+5)});
+ g.fillStyle='#fff';g.fillRect(0,0,600,24);g.fillRect(420,382,180,18);g.fillStyle='#b3261e';g.fillText('RED FICTICIA - no usar en terreno',10,17);
+ g.fillStyle='#333';g.font='11px system-ui';g.fillText('© OpenStreetMap contributors',425,395);
+ if(!fondo){g.fillText('No cargó el mapa de fondo',10,395)}
+ return v.toDataURL()}
+async function answer(){if(!fault)return draw();if(fault!==prev){pass.clear();prev=fault}draw();const list=[...last.close.values()];
  if(last.feeds)return say('El corte llegaría hasta un estanque. No cortar; derivar a la persona a cargo.');
  map.fitBounds(L.latLngBounds(fault.p),{maxZoom:17});
- say('Fuga en '+fault.name+' (entre '+cross(fault,0)+' y '+cross(fault,1)+').\nCerrar:\n'+list.map(([c,e],i)=>(i+1)+'. '+c.name+', junto a '+cross(c,e)).join('\n')+'\nCuarteles sin agua: '+[...new Set([...last.iso].map(c=>Z[c.id]))].join(', ')+'\nConfirmar en terreno y con quien autoriza el corte.','',photo(list));
+ say('Fuga en '+fault.name+' (entre '+cross(fault,0)+' y '+cross(fault,1)+').\nCerrar:\n'+list.map(([c,e],i)=>(i+1)+'. '+c.name+', junto a '+cross(c,e)).join('\n')+'\nCuarteles sin agua: '+[...new Set([...last.iso].map(c=>Z[c.id]))].join(', ')+'\nConfirmar en terreno y con quien autoriza el corte.','',await photo(list));
  const b=document.createElement('button');b.textContent='Sigue saliendo agua: ampliar corte';b.onclick=()=>{last.close.forEach(([c,e])=>at[c.n[e]].forEach(([x,j])=>pass.add(key(x,j))));b.remove();answer()};log.appendChild(b);log.scrollTop=log.scrollHeight}
 const norm=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(calle|avenida|av|pasaje|pje)\b\.?/g,'').replace(/\s+/g,' ').trim();
 ver.onchange=()=>ver.checked?layer.addTo(map):layer.remove();
