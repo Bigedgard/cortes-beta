@@ -39,10 +39,13 @@ function isolate(f){const iso=new Set([f]),close=new Map(),q=[],done=new Set();l
    iso.add(c);if(ok(c,1-e))close.set(key(c,1-e),[c,1-e]);else q.push(c.n[1-e])}}
  return{iso,close,feeds}}
 const spot=(c,e)=>{const p=c.p,a=e?p[p.length-1]:p[0],b=e?p[p.length-2]:p[1];return[a[0]+(b[0]-a[0])*.3,a[1]+(b[1]-a[1])*.3]};
+const trim=(c,close)=>{const q=c.p.slice();[0,1].forEach(e=>{if(close.has(key(c,e)))q[e?q.length-1:0]=spot(c,e)});return q};
 function draw(){layer.clearLayers();let res=null,dry=new Set();
  if(fault){res=isolate(fault);const base=reach(new Set(),new Set()),wet=res.feeds?new Set():reach(new Set(res.close.keys()),res.iso);
   base.forEach(c=>{if(!wet.has(c))dry.add(c)});res.iso.forEach(c=>dry.add(c))}
- C.forEach(c=>{L.polyline(c.p,{color:c===fault?'#d62f20':dry.has(c)?'#f0a500':'#0a6fc2',weight:c===fault||dry.has(c)?5:3,opacity:c===fault||dry.has(c)?.7:.4}).bindTooltip(c.name,{sticky:true}).addTo(layer);
+ C.forEach(c=>{const iso=res&&res.iso.has(c),off=!iso&&dry.has(c);
+  L.polyline(c.p,{color:off?'#f0a500':'#0a6fc2',weight:off?5:3,opacity:off?.7:.4}).addTo(layer);
+  if(iso)L.polyline(trim(c,res.close),{color:c===fault?'#d62f20':'#f0a500',weight:5,opacity:.8,lineCap:'butt'}).addTo(layer);
   L.polyline(c.p,{opacity:0,weight:22}).bindTooltip(c.name,{sticky:true}).on('click',()=>{fault=c;answer()}).addTo(layer)});
  C.forEach(c=>[0,1].forEach(e=>{if(!c.v[e])return;const k=key(c,e);
   L.circleMarker(spot(c,e),{radius:4,weight:1.5,color:'#222',fillOpacity:1,fillColor:bad.has(k)?'#777':res&&res.close.has(k)?'#d62f20':'#fff'})
@@ -57,7 +60,8 @@ function photo(list){const k=Math.cos(fault.p[0][0]*Math.PI/180),pts=[...fault.p
  z=Math.min(500/Math.max(Math.max(...xs)-Math.min(...xs),.0012),300/Math.max(Math.max(...ys)-Math.min(...ys),.0008)),
  P=p=>[300+(p[1]*k-cx)*z,200-(p[0]-cy)*z],v=document.createElement('canvas');v.width=600;v.height=400;const g=v.getContext('2d');
  g.fillStyle='#fff';g.fillRect(0,0,600,400);g.lineCap='round';
- C.forEach(c=>{g.strokeStyle=c===fault?'#d62f20':'#0a6fc2';g.lineWidth=c===fault?9:5;g.beginPath();c.p.forEach((p,i)=>g[i?'lineTo':'moveTo'](...P(p)));g.stroke()});
+ const line=(q,color,w)=>{g.strokeStyle=color;g.lineWidth=w;g.beginPath();q.forEach((p,i)=>g[i?'lineTo':'moveTo'](...P(p)));g.stroke()};
+ C.forEach(c=>line(c.p,'#0a6fc2',5));g.lineCap='butt';line(trim(fault,last.close),'#d62f20',9);g.lineCap='round';
  g.font='14px system-ui';const seen=new Set();C.forEach(c=>{const[x,y]=P(c.p[c.p.length>>1]);if(!seen.has(c.name)&&x>0&&x<480&&y>40&&y<390){seen.add(c.name);g.fillStyle='#333';g.fillText(c.name,x+4,y-6)}});
  list.forEach(([c,e],i)=>{const[x,y]=P(spot(c,e));g.fillStyle='#d62f20';g.beginPath();g.arc(x,y,11,0,7);g.fill();g.fillStyle='#fff';g.fillText(i+1,x-4,y+5)});
  g.fillStyle='#b3261e';g.fillText('RED FICTICIA - no usar en terreno',10,20);return v.toDataURL()}
