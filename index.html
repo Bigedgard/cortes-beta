@@ -3,30 +3,31 @@
 <title>Corte de agua, beta con calles reales</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>html,body{margin:0;height:100%;font:15px/1.4 system-ui,sans-serif}body{display:flex;flex-direction:column}
-header,#r{padding:8px 12px}header b{color:#b3261e}#map{flex:1}button{font:inherit;padding:8px 14px}#r{max-height:30%;overflow:auto}</style></head>
+header{padding:8px 12px}header b{color:#b3261e}#map{height:35%}#log{flex:1;overflow:auto;padding:8px 12px}#log div{background:#eef2f4;border-radius:8px;padding:8px 10px;margin:6px 0;white-space:pre-line}#log .yo{background:#d6ebff;margin-left:20%}#log img{display:block;width:100%;max-width:480px;margin-top:6px}form{display:flex;gap:6px;padding:8px}input{flex:1;font:inherit;padding:8px;min-width:0}button{font:inherit;padding:8px 14px}</style></head>
 <body><header><b>Tuberías y válvulas ficticias. No usar en terreno.</b><br>
-Acerca el mapa a tu sector y pulsa <button id="load">Cargar calles</button></header>
-<div id="map"></div><div id="r">El punto azul es el estanque. Después de cargar, toca la calle con la fuga.</div>
+Acerca el mapa a tu sector y pulsa <button id="load">Cargar calles</button> <span id="note"></span></header>
+<div id="map"></div><div id="log" aria-live="polite"><div>Acerca el mapa a tu sector y escribe, por ejemplo: “Fuga en [calle] con [otra calle]”.</div></div>
+<form id="f"><input id="t" aria-label="Mensaje" placeholder="Fuga en calle… con…"><button>Enviar</button></form>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const map=L.map('map').setView([-36.842,-73.108],16);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
-const layer=L.layerGroup().addTo(map);let C=[],at={},tank,fault=null,bad=new Set();
+const layer=L.layerGroup().addTo(map);let last,C=[],at={},tank,fault=null,bad=new Set();
 load.onclick=async()=>{
- if(map.getZoom()<16){r.textContent='Acerca más el mapa antes de cargar.';return}
- r.textContent='Cargando calles…';
+ if(map.getZoom()<16){note.textContent='Acerca más el mapa antes de cargar.';return}
+ note.textContent='Cargando calles…';
  const b=map.getBounds(),q=`[out:json][timeout:25];way[highway~"^(residential|living_street|unclassified|tertiary|secondary|primary)$"](${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()});out body geom;`;
  let ways;
  try{const res=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:q})});
-  if(!res.ok)throw 0;ways=(await res.json()).elements}catch(e){r.textContent='No se pudieron cargar las calles. Espera un momento e inténtalo otra vez.';return}
+  if(!res.ok)throw 0;ways=(await res.json()).elements}catch(e){note.textContent='No se pudieron cargar las calles. Espera un momento e inténtalo otra vez.';return}
  const uses={};ways.forEach(w=>w.nodes.forEach(n=>uses[n]=(uses[n]||0)+1));
  C=[];at={};fault=null;bad.clear();
  ways.forEach(w=>{let s=0;for(let i=1;i<w.nodes.length;i++)if(uses[w.nodes[i]]>1||i===w.nodes.length-1){
   const id=C.length,c={id,name:w.tags.name||'Calle sin nombre',n:[w.nodes[s],w.nodes[i]],p:w.geometry.slice(s,i+1).map(g=>[g.lat,g.lon])};
   c.v=c.n.map((_,e)=>(w.id+i+e)%5>0);C.push(c);c.n.forEach((n,e)=>(at[n]=at[n]||[]).push([c,e]));s=i}});
- if(!C.length){r.textContent='No hay calles en esta zona. Mueve el mapa y vuelve a cargar.';return}
+ if(!C.length){note.textContent='No hay calles en esta zona. Mueve el mapa y vuelve a cargar.';return}
  const top=C.reduce((a,c)=>c.p[0][0]>a.p[0][0]?c:a);tank={n:top.n[0],p:top.p[0]};
- draw()};
+ note.textContent='Calles cargadas.';draw()};
 const key=(c,e)=>c.id+'-'+e,ok=(c,e)=>c.v[e]&&!bad.has(key(c,e));
 function reach(closed,skip){const seen=new Set([tank.n]),q=[tank.n],wet=new Set();
  while(q.length){const n=q.pop();for(const[c,e]of at[n]){if(skip.has(c)||closed.has(key(c,e)))continue;
@@ -42,15 +43,40 @@ function draw(){layer.clearLayers();let res=null,dry=new Set();
  if(fault){res=isolate(fault);const base=reach(new Set(),new Set()),wet=res.feeds?new Set():reach(new Set(res.close.keys()),res.iso);
   base.forEach(c=>{if(!wet.has(c))dry.add(c)});res.iso.forEach(c=>dry.add(c))}
  C.forEach(c=>{L.polyline(c.p,{color:c===fault?'#d62f20':dry.has(c)?'#f0a500':'#0a6fc2',weight:6}).addTo(layer);
-  L.polyline(c.p,{opacity:0,weight:22}).on('click',()=>{fault=c;draw()}).addTo(layer)});
+  L.polyline(c.p,{opacity:0,weight:22}).on('click',()=>{fault=c;answer()}).addTo(layer)});
  C.forEach(c=>[0,1].forEach(e=>{if(!c.v[e])return;const k=key(c,e);
   L.circleMarker(spot(c,e),{radius:6,weight:2,color:'#222',fillOpacity:1,fillColor:bad.has(k)?'#777':res&&res.close.has(k)?'#d62f20':'#fff'})
   .on('click',()=>{bad.has(k)?bad.delete(k):bad.add(k);draw()}).addTo(layer)}));
  L.circleMarker(tank.p,{radius:12,color:'#fff',fillOpacity:1,fillColor:'#0a6fc2'}).bindTooltip('Estanque ficticio').addTo(layer);
- if(!res){r.textContent='Toca la calle con la fuga. Toca una válvula para marcarla como mala.';return}
- const list=[...res.close.values()].map(([c])=>c.name),names=[...new Set([...dry].map(c=>c.name))];
- r.innerHTML='';const add=t=>{const p=document.createElement('div');p.textContent=t;r.appendChild(p)};
- add('Fuga en: '+fault.name);
- add(res.feeds?'No hay válvula operativa entre la fuga y el estanque. Derivar.':`Cerrar ${res.close.size} válvulas (rojas) en: ${[...new Set(list)].join(', ')}.`);
- add('Sin agua: '+names.join(', ')+'.')}
+ last=res}
+function say(text,cls,img){const d=document.createElement('div');d.className=cls||'';d.textContent=text;
+ if(img){const i=new Image();i.src=img;i.alt='Sector con la fuga y válvulas a cerrar';d.appendChild(i)}log.appendChild(d);log.scrollTop=log.scrollHeight}
+const cross=(c,e)=>[...new Set(at[c.n[e]].map(x=>x[0].name).filter(n=>n!==c.name))].join(' / ')||'final de calle';
+function photo(list){const k=Math.cos(fault.p[0][0]*Math.PI/180),pts=[...fault.p,...list.map(([c,e])=>spot(c,e))],
+ xs=pts.map(p=>p[1]*k),ys=pts.map(p=>p[0]),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2,
+ z=Math.min(500/Math.max(Math.max(...xs)-Math.min(...xs),.0012),300/Math.max(Math.max(...ys)-Math.min(...ys),.0008)),
+ P=p=>[300+(p[1]*k-cx)*z,200-(p[0]-cy)*z],v=document.createElement('canvas');v.width=600;v.height=400;const g=v.getContext('2d');
+ g.fillStyle='#fff';g.fillRect(0,0,600,400);g.lineCap='round';
+ C.forEach(c=>{g.strokeStyle=c===fault?'#d62f20':'#0a6fc2';g.lineWidth=c===fault?9:5;g.beginPath();c.p.forEach((p,i)=>g[i?'lineTo':'moveTo'](...P(p)));g.stroke()});
+ g.font='14px system-ui';const seen=new Set();C.forEach(c=>{const[x,y]=P(c.p[c.p.length>>1]);if(!seen.has(c.name)&&x>0&&x<480&&y>40&&y<390){seen.add(c.name);g.fillStyle='#333';g.fillText(c.name,x+4,y-6)}});
+ list.forEach(([c,e],i)=>{const[x,y]=P(spot(c,e));g.fillStyle='#d62f20';g.beginPath();g.arc(x,y,11,0,7);g.fill();g.fillStyle='#fff';g.fillText(i+1,x-4,y+5)});
+ g.fillStyle='#b3261e';g.fillText('RED FICTICIA - no usar en terreno',10,20);return v.toDataURL()}
+function answer(){draw();const list=[...last.close.values()];
+ if(last.feeds)return say('No hay válvula operativa entre la fuga y el estanque. No cortar; derivar a la persona a cargo.');
+ map.fitBounds(L.latLngBounds(fault.p),{maxZoom:17});
+ say('Fuga en '+fault.name+' (entre '+cross(fault,0)+' y '+cross(fault,1)+').\nCerrar:\n'+list.map(([c,e],i)=>(i+1)+'. '+c.name+', junto a '+cross(c,e)).join('\n')+'\nConfirmar en terreno y con quien autoriza el corte.','',photo(list))}
+const norm=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(calle|avenida|av|pasaje|pje)\b\.?/g,'').replace(/\s+/g,' ').trim();
+let pending=null;
+f.onsubmit=async ev=>{ev.preventDefault();const msg=t.value.trim();if(!msg)return;t.value='';say(msg,'yo');
+ if(!C.length){await load.onclick();if(!C.length)return say('No pude cargar las calles. Acerca el mapa a tu sector e inténtalo otra vez.')}
+ let m=norm(msg);const found=[];[...new Set(C.map(c=>c.name))].filter(n=>n!=='Calle sin nombre').sort((a,b)=>b.length-a.length).forEach(n=>{const k=norm(n),i=m.indexOf(k);if(k.length>2&&i>=0){found.push([i,n]);m=m.slice(0,i)+'#'.repeat(k.length)+m.slice(i+k.length)}});
+ let names=found.sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+ if(pending&&(names.length===0||names.length===1&&names[0]!==pending))names=[pending,...names];
+ if(!names.length)return say('No encontré esa calle en el mapa cargado. Revisa el nombre, o mueve el mapa y pulsa Cargar calles.');
+ const[s1,s2,s3]=names;let c=C.filter(x=>x.name===s1);
+ if(s2)c=c.filter(x=>x.n.some(n=>at[n].some(y=>y[0].name===s2)));
+ if(s3){const d=c.filter(x=>x.n.some(n=>at[n].some(y=>y[0].name===s3)));if(d.length)c=d}
+ if(!c.length){pending=s1;return say(s1+' no se cruza con '+s2+' en este mapa. Dime otra calle que la cruce.')}
+ if(c.length>1&&!s2){pending=s1;return say('¿Con qué calle? '+[...new Set(c.flatMap(x=>[cross(x,0),cross(x,1)]))].join(', '))}
+ pending=null;fault=c[0];answer();if(c.length>1)say('Hay '+c.length+' tramos en ese cruce. Si no es este, tócalo en el mapa.')};
 </script></body></html>
