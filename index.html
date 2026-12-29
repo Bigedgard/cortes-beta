@@ -2,8 +2,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Corte de agua, beta con calles reales</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<style>html,body{margin:0;height:100%;font:15px/1.4 system-ui,sans-serif}body{display:flex;flex-direction:column}
-header{padding:8px 12px}header b{color:#b3261e}#map{height:35%}#log{flex:1;overflow:auto;padding:8px 12px}#log div{background:#eef2f4;border-radius:8px;padding:8px 10px;margin:6px 0;white-space:pre-line}#log .yo{background:#d6ebff;margin-left:20%}#log img{display:block;width:100%;max-width:480px;margin-top:6px}form{display:flex;gap:6px;padding:8px}input{flex:1;font:inherit;padding:8px;min-width:0}button{font:inherit;padding:8px 14px}</style></head>
+<style>
+:root{--az:#0057d9;--ci:#00c2ff;--na:#ff7a00;--tx:#0b2545}
+*{box-sizing:border-box}html,body{margin:0;height:100%;font:15px/1.45 system-ui,sans-serif;color:var(--tx);background:#e6f4ff}
+body{display:flex;flex-direction:column}
+header{padding:10px 12px;background:linear-gradient(120deg,var(--az),var(--ci));color:#fff;font-weight:600}
+header b{display:inline-block;background:#ffd400;color:#7a0000;padding:2px 10px;border-radius:20px;margin-bottom:6px;font-size:13px}
+header::before{content:"💧 Corte de agua";display:block;font-size:21px;font-weight:800}
+button{font:inherit;font-weight:700;border:0;border-radius:22px;padding:9px 18px;background:var(--na);color:#fff;box-shadow:0 3px 8px #0004;cursor:pointer}
+#map{height:36%;border-bottom:4px solid var(--na)}
+#log{flex:1;overflow:auto;padding:8px 12px}
+#log div{background:#fff;border-left:6px solid var(--az);border-radius:14px;padding:10px 12px;margin:8px 0;white-space:pre-line;box-shadow:0 2px 8px #0b254522;max-width:540px}
+#log .yo{background:linear-gradient(120deg,var(--az),#0091ff);color:#fff;border:0;margin-left:auto;max-width:80%}
+#log img{display:block;width:100%;margin-top:8px;border:2px solid var(--ci);border-radius:10px}
+form{display:flex;gap:8px;padding:10px;background:#fff;box-shadow:0 -3px 10px #0b254522}
+#t{flex:1;font:inherit;min-width:0;padding:10px 14px;border:2px solid var(--ci);border-radius:22px}
+</style></head>
 <body><header><b>Tuberías y válvulas ficticias. No usar en terreno.</b><br>
 Acerca el mapa a tu sector y pulsa <button id="load">Cargar calles</button> <label><input type="checkbox" id="ver" checked style="flex:none"> Ver red</label> <span id="note"></span></header>
 <div id="map"></div><div id="log" aria-live="polite"><div>Acerca el mapa a tu sector y escribe, por ejemplo: “Fuga en [calle] con [otra calle]”.</div></div>
@@ -44,13 +58,13 @@ function draw(){layer.clearLayers();let res=null,dry=new Set();
  if(fault){res=isolate(fault);const base=reach(new Set(),new Set()),wet=res.feeds?new Set():reach(new Set(res.close.keys()),res.iso);
   base.forEach(c=>{if(!wet.has(c))dry.add(c)});res.iso.forEach(c=>dry.add(c))}
  C.forEach(c=>{const iso=res&&res.iso.has(c),off=!iso&&dry.has(c);
-  L.polyline(c.p,{color:off?'#f0a500':'#0a6fc2',weight:off?5:3,opacity:off?.7:.4}).addTo(layer);
-  if(iso)L.polyline(trim(c,res.close),{color:c===fault?'#d62f20':'#f0a500',weight:5,opacity:.8,lineCap:'butt'}).addTo(layer);
+  L.polyline(c.p,{color:off?'#ff8c00':'#0066ff',weight:off?5:3,opacity:off?.7:.4}).addTo(layer);
+  if(iso)L.polyline(trim(c,res.close),{color:c===fault?'#ff1744':'#ff8c00',weight:5,opacity:.8,lineCap:'butt'}).addTo(layer);
   L.polyline(c.p,{opacity:0,weight:22}).bindTooltip(c.name,{sticky:true}).on('click',()=>{fault=c;answer()}).addTo(layer)});
  C.forEach(c=>[0,1].forEach(e=>{if(!c.v[e])return;const k=key(c,e);
-  L.circleMarker(spot(c,e),{radius:4,weight:1.5,color:'#222',fillOpacity:1,fillColor:bad.has(k)?'#777':res&&res.close.has(k)?'#d62f20':'#fff'})
+  L.circleMarker(spot(c,e),{radius:4,weight:1.5,color:'#222',fillOpacity:1,fillColor:bad.has(k)?'#777':res&&res.close.has(k)?'#ff1744':'#fff'})
   .on('click',()=>{bad.has(k)?bad.delete(k):bad.add(k);draw()}).addTo(layer)}));
- L.circleMarker(tank.p,{radius:12,color:'#fff',fillOpacity:1,fillColor:'#0a6fc2'}).bindTooltip('Estanque ficticio').addTo(layer);
+ L.circleMarker(tank.p,{radius:12,color:'#fff',fillOpacity:1,fillColor:'#0066ff'}).bindTooltip('Estanque ficticio').addTo(layer);
  last=res}
 function say(text,cls,img){const d=document.createElement('div');d.className=cls||'';d.textContent=text;
  if(img){const i=new Image();i.src=img;i.alt='Sector con la fuga y válvulas a cerrar';d.appendChild(i)}log.appendChild(d);log.scrollTop=log.scrollHeight}
@@ -61,9 +75,9 @@ function photo(list){const k=Math.cos(fault.p[0][0]*Math.PI/180),pts=[...fault.p
  P=p=>[300+(p[1]*k-cx)*z,200-(p[0]-cy)*z],v=document.createElement('canvas');v.width=600;v.height=400;const g=v.getContext('2d');
  g.fillStyle='#fff';g.fillRect(0,0,600,400);g.lineCap='round';
  const line=(q,color,w)=>{g.strokeStyle=color;g.lineWidth=w;g.beginPath();q.forEach((p,i)=>g[i?'lineTo':'moveTo'](...P(p)));g.stroke()};
- C.forEach(c=>line(c.p,'#0a6fc2',5));g.lineCap='butt';line(trim(fault,last.close),'#d62f20',9);g.lineCap='round';
+ C.forEach(c=>line(c.p,'#0066ff',5));g.lineCap='butt';line(trim(fault,last.close),'#ff1744',9);g.lineCap='round';
  g.font='14px system-ui';const seen=new Set();C.forEach(c=>{const[x,y]=P(c.p[c.p.length>>1]);if(!seen.has(c.name)&&x>0&&x<480&&y>40&&y<390){seen.add(c.name);g.fillStyle='#333';g.fillText(c.name,x+4,y-6)}});
- list.forEach(([c,e],i)=>{const[x,y]=P(spot(c,e));g.fillStyle='#d62f20';g.beginPath();g.arc(x,y,11,0,7);g.fill();g.fillStyle='#fff';g.fillText(i+1,x-4,y+5)});
+ list.forEach(([c,e],i)=>{const[x,y]=P(spot(c,e));g.fillStyle='#ff1744';g.beginPath();g.arc(x,y,11,0,7);g.fill();g.fillStyle='#fff';g.fillText(i+1,x-4,y+5)});
  g.fillStyle='#b3261e';g.fillText('RED FICTICIA - no usar en terreno',10,20);return v.toDataURL()}
 function answer(){draw();const list=[...last.close.values()];
  if(last.feeds)return say('No hay válvula operativa entre la fuga y el estanque. No cortar; derivar a la persona a cargo.');
